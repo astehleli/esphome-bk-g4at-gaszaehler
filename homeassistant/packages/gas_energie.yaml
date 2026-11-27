@@ -1,0 +1,54 @@
+# ---------------------------------------------------------------------
+# Home Assistant: Auswertung des Gaszaehlers (Package)
+#
+# Ablage: <HA-Konfigurationsordner>/packages/gas_energie.yaml
+# Voraussetzung in configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Die Entity-IDs unten (sensor.gaszaehler_...) an die eigenen Entitaeten
+# anpassen (Entwicklerwerkzeuge -> Zustaende). Ist dem ESP-Geraet ein Bereich
+# zugeordnet, steht dieser oft als Praefix in der ID.
+# Nach dem Anlegen: Konfigurationspruefung + Neustart von Home Assistant.
+# ---------------------------------------------------------------------
+utility_meter:
+  # Energie pro Tag (setzt sich um Mitternacht zurueck)
+  gas_energie_tag:
+    name: "Gas Energie Tag"
+    unique_id: gas_energie_tag
+    source: sensor.gaszaehler_gas_energie
+    cycle: daily
+
+  # Energie pro Kalenderjahr (setzt sich am 1. Januar zurueck)
+  gas_energie_jahr:
+    name: "Gas Energie Jahr"
+    unique_id: gas_energie_jahr
+    source: sensor.gaszaehler_gas_energie
+    cycle: yearly
+
+  # Energie pro Heizperiode September - August
+  # (cron: 00:00 Uhr am 1. September, jedes Jahr)
+  gas_energie_heizperiode:
+    name: "Gas Energie Heizperiode"
+    unique_id: gas_energie_heizperiode
+    source: sensor.gaszaehler_gas_energie
+    cron: "0 0 1 9 *"
+
+sensor:
+  # Momentane Gasleistung in kW (aus dem Anstieg der Energie)
+  - platform: derivative
+    name: "Gas Leistung"
+    unique_id: gas_leistung
+    source: sensor.gaszaehler_gas_energie
+    unit_time: h
+    time_window: "00:10:00"
+    round: 2
+
+  # Momentaner Gasdurchfluss in m3/h (aus dem Anstieg des Zaehlerstands)
+  - platform: derivative
+    name: "Gas Durchfluss"
+    unique_id: gas_durchfluss
+    source: sensor.gaszaehler_gas_zaehlstand
+    unit_time: h
+    time_window: "00:10:00"
+    round: 3

@@ -1,0 +1,184 @@
+# ---------------------------------------------------------------------
+# Beispiel: Honeywell/Elster BK-G4AT Gaszaehler mit ESPHome
+#
+#   - liest den Zaehlerstand per UART (2400 Baud, 8E1)
+#   - berechnet Tages- und Jahresverbrauch in m3
+#   - rechnet den Verbrauch in kWh um (Zustandszahl x Brennwert)
+#
+# Getestet mit: Olimex ESP32-PoE (ESP32, Framework arduino),
+#               ESPHome 2026.9 / 2026.11
+# Pins unten an den eigenen Aufbau anpassen.
+# ---------------------------------------------------------------------
+esphome:
+  name: gaszaehler
+  friendly_name: Gaszaehler
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+logger:
+  level: DEBUG
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:
+
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Berlin
+
+# --- UART zum Zaehler ------------------------------------------------
+# ESP TX  -> RX des Zaehlers
+# ESP RX  <- TX des Zaehlers
+uart:
+  id: mbus_uart
+  tx_pin: GPIO17
+  rx_pin:
+    number: GPIO16
+    mode:
+      input: true
+      pullup: true
+  baud_rate: 2400
+  data_bits: 8
+  parity: EVEN
+  stop_bits: 1
+  # Zum Debuggen der Rohdaten einkommentieren:
+  # debug:
+  #   direction: RX
+  #   dummy_receiver: false
+
+# --- Component -------------------------------------------------------
+external_components:
+  # Variante A: lokal (Ordner "components" liegt neben der YAML)
+  # - source:
+  #     type: local
+  #     path: components
+  #   components: [bk_g4at_mbus]
+  #
+  # Variante B: direkt aus GitHub
+  # - source:
+  #     type: git
+  #     url: https://github.com/astehleli/esphome-bk-g4at-gaszaehler
+  #     ref: main
+  #   components: [bk_g4at_mbus]
+  #
+  # Variante C (dieses Repository, Beispiel liegt in examples/):
+  - source:
+      type: local
+      path: ../components
+    components: [bk_g4at_mbus]
+
+bk_g4at_mbus:
+  id: mbus_reader
+  uart_id: mbus_uart
+  time_id: sntp_time
+  volume_sensor: gas_volume
+  daily_sensor: gas_daily
+  yearly_sensor: gas_yearly
+  last_update_text_sensor: last_update
+  # Zaehlerstand (m3) zum Jahresanfang. Wird nur EINMAL uebernommen,
+  # solange im ESP noch kein Jahresstart gespeichert ist (siehe docs/setup.md).
+  year_start_2026: 11121.000
+  poll_interval: 60s
+  response_timeout: 500ms
+
+# --- Energie-Umrechnung (Zustandszahl x Brennwert) -------------------
+globals:
+  # zuletzt gesehener Zaehlerstand (m3), fuer die Differenzbildung
+  - id: gas_last_vol
+    type: double
+    restore_value: true
+    initial_value: '0'
+  # fortlaufend aufsummierte Energie (kWh) seit dem ersten Start
+  - id: gas_energy_total
+    type: double
+    restore_value: true
+    initial_value: '0'
+
+number:
+  - platform: template
+    id: gas_brennwert
+    name: "Gas Brennwert"
+    unit_of_measurement: "kWh/m³"
+    min_value: 8
+    max_value: 13
+    step: 0.001
+    initial_value: 11.5      # Wert deines Netzbetreibers eintragen
+    optimistic: true
+    restore_value: true
+    mode: box
+
+  - platform: template
+    id: gas_zustandszahl
+    name: "Gas Zustandszahl"
+    min_value: 0.8
+    max_value: 1.1
+    step: 0.0001
+    initial_value: 0.95      # Wert von der Gasrechnung eintragen
+    optimistic: true
+    restore_value: true
+    mode: box
+
+sensor:
+  - platform: template
+    id: gas_volume
+    name: "Gas Zaehlstand"
+    unit_of_measurement: "m³"
+    device_class: gas
+    state_class: total_increasing
+    accuracy_decimals: 3
+    on_value:
+      then:
+        - lambda: |-
+            if (id(gas_last_vol) <= 0) {
+              id(gas_last_vol) = x;   // erster Wert: nur Startpunkt merken
+              return;
+            }
+            double delta = x - id(gas_last_vol);
+            float z = id(gas_zustandszahl).state;
+            float h = id(gas_brennwert).state;
+            // Plausibilitaetsgrenze: groessere Spruenge (z. B. nach einem
+            // laengeren Ausfall) werden nicht aufsummiert
+            if (delta > 0 && delta < 20.0 && !isnan(z) && !isnan(h)) {
+              id(gas_energy_total) += delta * z * h;
+            }
+            id(gas_last_vol) = x;
+        - sensor.template.publish:
+            id: gas_energy
+            state: !lambda 'return id(gas_energy_total);'
+
+  - platform: template
+    id: gas_energy
+    name: "Gas Energie"
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+
+  - platform: template
+    id: gas_daily
+    name: "Gas Tagesverbrauch"
+    unit_of_measurement: "m³"
+    accuracy_decimals: 3
+
+  - platform: template
+    id: gas_yearly
+    name: "Gas Jahresverbrauch"
+    unit_of_measurement: "m³"
+    accuracy_decimals: 3
+
+text_sensor:
+  - platform: template
+    id: last_update
+    name: "Gas Letzte Aktualisierung"
