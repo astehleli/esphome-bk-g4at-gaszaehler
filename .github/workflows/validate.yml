@@ -1,0 +1,27 @@
+name: Validate ESPHome example
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ESPHome
+        run: pip install esphome
+
+      - name: Prepare secrets
+        run: cp examples/secrets.example.yaml examples/secrets.yaml
+
+      - name: Validate configuration
+        run: esphome config examples/gaszaehler.yaml
+
+      - name: Generate C++ source (checks the component's Python code)
+        run: esphome compile --only-generate examples/gaszaehler.yaml
