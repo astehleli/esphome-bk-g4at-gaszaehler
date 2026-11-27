@@ -1,0 +1,12 @@
+# ESPHome
+.esphome/
+secrets.yaml
+*.bin
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor
+.vscode/
+.idea/
