@@ -2,7 +2,7 @@
 
 Der BK-G4AT hat eine **vierpolige Schnittstelle mit TTL-Pegel**. Ein M-Bus-Pegelwandler wird nicht benötigt. Am Zähler sind die Anschlüsse als **+3,3 V (oder 5 V), TX, RX und GND** beschriftet.
 
-> Prüfe, ob der Anschluss an diese Schnittstelle bei deinem Messstellenbetreiber zulässig ist, und öffne keine plombierten Teile.
+> Prüfe, ob der Anschluss an diese Schnittstelle bei deinem Messstellenbetreiber zulässig ist, und öffne keine plombierten Teile. Ein Bild mit einer Beispielverdrahtung gibt es unter https://github.com/BennoB666/BK-G4AT2MQTT
 
 ## Anschluss
 
